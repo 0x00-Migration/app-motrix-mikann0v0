@@ -44,6 +44,12 @@
         <input id="subdir" type="text" aria-label="下载子目录" placeholder="例如：books" style="width:180px" />
         <button type="button" id="add" class="primary">添加下载</button>
       </div>
+      <div class="row">
+        <label for="batch" style="font-weight:500;margin:0">批量添加（每行一个链接）：</label>
+      </div>
+      <textarea id="batch" aria-label="批量下载链接" rows="3" placeholder="https://example.com/a.zip
+https://example.com/b.zip" style="width:100%;border:1px solid #d4d2de;border-radius:7px;padding:8px;font:inherit;margin-top:6px"></textarea>
+      <div class="row"><button type="button" id="batch-add">批量添加</button></div>
       <p id="error" role="alert" aria-live="polite"></p>
       <p id="status" role="status" aria-live="polite"></p>
     </section>
@@ -61,6 +67,7 @@
         <button type="button" id="refresh">立即刷新</button>
         <button type="button" id="clear-completed">清除已完成</button>
       </div>
+      <p id="copied-link" aria-live="polite"></p>
       <ul id="tasks" aria-label="下载任务列表"></ul>
     </section>
 

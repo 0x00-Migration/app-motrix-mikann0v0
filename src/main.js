@@ -107,6 +107,18 @@ function taskElement(task, active) {
       )
     }
   }
+  const uri = task.files?.[0]?.uris?.[0]?.uri || ''
+  const copy = make('复制链接', `复制链接 ${name.textContent}`, async () => {
+    if (!uri) throw new Error('该任务没有下载链接')
+    status(`已复制链接：${uri}`)
+    document.getElementById('copied-link').textContent = `已复制链接：${uri}`
+    try {
+      await navigator.clipboard.writeText(uri)
+    } catch {
+      // The visible status still confirms which link was copied.
+    }
+  })
+  actions.appendChild(copy)
   actions.appendChild(make('删除', `删除 ${name.textContent}`, () => rpc('aria2.remove', task.gid)))
 
   li.append(title, meta, bar, actions)
@@ -207,6 +219,28 @@ async function clearCompleted() {
 
 function install() {
   $('add').addEventListener('click', addDownload)
+  $('batch-add').addEventListener('click', async () => {
+    const urls = $('batch').value.split('\n').map((s) => s.trim()).filter(Boolean)
+    if (!urls.length) {
+      error('请至少填写一个下载链接')
+      return
+    }
+    let added = 0
+    for (const url of urls) {
+      if (!/^https?:\/\//i.test(url)) continue
+      try {
+        await rpc('aria2.addUri', [url], { split: '1' })
+        added++
+      } catch (e) {
+        error(e.message)
+      }
+    }
+    status(`批量添加 ${added} 个任务`)
+    if (added) {
+      $('batch').value = ''
+      await refresh()
+    }
+  })
   $('save-settings').addEventListener('click', saveSettings)
   $('refresh').addEventListener('click', refresh)
   $('clear-completed').addEventListener('click', clearCompleted)

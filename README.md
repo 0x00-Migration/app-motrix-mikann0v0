@@ -32,11 +32,12 @@
 3. 已完成任务点「打开文件」 → 后端从应用数据目录回传文件（已手动验证 `/api/file` 返回 200 与 `Content-Disposition: attachment`）。
 4. 「下载设置」改「同时下载数」为 3 并保存 → 通过 `aria2.changeGlobalOption` 生效，状态栏提示成功（e2e 第 3 条）。
 
-e2e：`NODE_ENV=production bun /opt/homebrew/lib/node_modules/@dopame/acdev/acdev.mjs test`，测试自带限速 HTTP 服务，3/3 通过。
+e2e：`NODE_ENV=production bun /opt/homebrew/lib/node_modules/@dopame/acdev/acdev.mjs test`，测试自带限速 HTTP 服务，4/4 通过。
 
 ## 新功能
 
-暂无。先把上游核心功能迁通；后续会在此逐条写明新增功能的用途和验证步骤。
+1. **批量添加下载链接**：在「批量下载链接」里每行填一个 URL，点「批量添加」一次加入多个任务，状态栏显示成功数量（e2e 第 4 条）。用途：一次性排队多个下载。
+2. **复制任务下载链接**：每个任务上有「复制链接」按钮，点击后在页面显示并把原下载 URL 写入剪贴板（已手动验证：`已复制链接：http://127.0.0.1:8901/slow.bin`）。用途：把任务地址分享给别人或复制到别处。
 
 ## 总管
 

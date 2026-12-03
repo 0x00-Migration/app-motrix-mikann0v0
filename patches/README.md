@@ -11,3 +11,5 @@ Upstream Motrix is an Electron desktop app. This package keeps its actual downlo
 4. **`acde.config.jsonc`**：`entry: index.html`、`framework: none`、后端 `server.ts`，避免把 `package.json` 的 `build` 脚本误认为框架构建器。
 
 5. **`.github/workflows/check.yml`**：CI 设置 `NODE_ENV=production`，因为 Bun 打包时在构建期折叠 `process.env.NODE_ENV`。
+
+6. `index.html` + `src/main.js` 新增两个功能：批量添加下载链接（每行一个 URL）、任务「复制链接」按钮（从任务 `files[0].uris[0].uri` 取值，显示确认并写入剪贴板）。

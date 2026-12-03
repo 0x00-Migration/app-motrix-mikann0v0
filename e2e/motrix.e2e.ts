@@ -34,7 +34,7 @@ const server = Bun.serve({
 const URL = 'http://127.0.0.1:8901/slow.bin'
 
 async function addTask(app: any) {
-    await app.getByRole('textbox', { name: '下载链接' }).fill(URL)
+    await app.getByRole('textbox', { name: '下载链接', exact: true }).fill(URL)
     await app.getByRole('button', { name: '添加下载' }).click()
     await expect(app.getByRole('list', { name: '下载任务列表' })).toContainText(/slow(\.\d+)?\.bin/, { timeout: 15000 })
 }
@@ -64,3 +64,9 @@ test('3. 下载设置：修改同时下载数', async ({ app }) => {
 })
 
 afterAll(() => server.stop())
+
+test('4. 新功能：批量添加下载链接', async ({ app }) => {
+    await app.getByRole('textbox', { name: '批量下载链接' }).fill(`${URL}\n${URL}`)
+    await app.getByRole('button', { name: '批量添加' }).click()
+    await expect(app.getByRole('status')).toContainText('批量添加 2 个任务', { timeout: 15000 })
+})
