@@ -14,11 +14,14 @@ concurrency:
 
 env:
   ACDEV_VERSION: 0.1.3
+  # Bun's bundler folds process.env.NODE_ENV at build time; Uptime Kuma must be
+  # built as production or it enables its development inspector.
+  NODE_ENV: production
 
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -1,22 +1,69 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
     <meta name="color-scheme" content="light dark" />
-    <title>My App</title>
+    <title>Motrix 下载管理器</title>
     <style>
-      :root { color-scheme: light dark }
-      body { margin: 0; padding: 32px; font: 15px/1.5 system-ui, sans-serif; color: #1f1d26; background: #f6f5fa }
-      h1 { margin: 0 0 8px; font-size: 22px }
-      @media (prefers-color-scheme: dark) {
-        body { color: #e8e6f0; background: #1f1d26 }
-      }
+      :root { color-scheme: light dark; --accent: #16a34a; }
+      * { box-sizing: border-box }
+      body { margin:0; padding:20px 24px 40px; font:14px/1.5 system-ui,"PingFang SC",sans-serif; color:#1f1d26; background:#f6f5fa }
+      @media (prefers-color-scheme: dark) { body { color:#eceaf3; background:#1b1a22 } .card,input,select { background:#25242e;color:#eceaf3;border-color:#3a3946 } }
+      h1 { font-size:21px;margin:0 0 4px }
+      .sub { color:#666;margin:0 0 16px;font-size:13px }
+      .card { background:#fff;border:1px solid #e3e1ea;border-radius:10px;padding:14px;margin-bottom:14px }
+      label { display:block;font-weight:600;margin:0 0 5px;font-size:13px }
+      input[type=text],input[type=url],select { width:100%;border:1px solid #d4d2de;border-radius:7px;padding:8px 10px;font:inherit;background:#fff;color:inherit }
+      .row { display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:9px }
+      button,select { font:inherit;border:1px solid #cfcddd;background:#fff;color:inherit;border-radius:7px;padding:6px 12px;cursor:pointer }
+      button.primary { background:var(--accent);border-color:var(--accent);color:#fff }
+      button:disabled { opacity:.5;cursor:default }
+      ul { list-style:none;padding:0;margin:0 }
+      li { border-bottom:1px solid #eceaf2;padding:10px 0 }
+      .title { display:flex;gap:8px;align-items:center;justify-content:space-between }
+      .name { font-weight:600;word-break:break-all }
+      .meta { color:#777;font-size:12px;margin-top:3px }
+      .bar { height:8px;background:#e8e6ef;border-radius:6px;overflow:hidden;margin-top:7px }
+      .bar > div { height:100%;background:var(--accent) }
+      .actions { display:flex;gap:6px;flex-wrap:wrap;margin-top:7px }
+      #error { color:#c62828;min-height:18px }
+      #status { color:var(--accent);min-height:18px }
+      code { font:12px ui-monospace,Menlo,monospace }
     </style>
   </head>
   <body>
-    <h1>My App</h1>
-    <p data-i18n="intro"></p>
-    <p id="status"></p>
+    <h1>Motrix 下载管理器</h1>
+    <p class="sub">原项目 <a href="https://github.com/agalwood/Motrix" target="_blank">agalwood/Motrix</a>，后端使用随包 aria2 1.37.0，全部任务数据保存在应用数据目录。</p>
+
+    <section class="card" aria-labelledby="add-heading">
+      <h2 id="add-heading" style="font-size:15px;margin:0 0 8px">新建下载</h2>
+      <label for="url">下载链接（http / https）</label>
+      <input id="url" type="url" aria-label="下载链接" placeholder="https://example.com/file.zip" />
+      <div class="row">
+        <label for="subdir" style="font-weight:500;margin:0">子目录（可选）：</label>
+        <input id="subdir" type="text" aria-label="下载子目录" placeholder="例如：books" style="width:180px" />
+        <button type="button" id="add" class="primary">添加下载</button>
+      </div>
+      <p id="error" role="alert" aria-live="polite"></p>
+      <p id="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card" aria-labelledby="settings-heading">
+      <h2 id="settings-heading" style="font-size:15px;margin:0 0 8px">下载设置</h2>
+      <label for="concurrent">同时下载数（1–16）</label>
+      <input id="concurrent" type="text" aria-label="同时下载数" value="5" style="width:120px" />
+      <div class="row"><button type="button" id="save-settings">保存设置</button></div>
+    </section>
+
+    <section class="card" aria-labelledby="tasks-heading">
+      <h2 id="tasks-heading" style="font-size:15px;margin:0 0 8px">任务列表</h2>
+      <div class="row" style="margin-top:0">
+        <button type="button" id="refresh">立即刷新</button>
+        <button type="button" id="clear-completed">清除已完成</button>
+      </div>
+      <ul id="tasks" aria-label="下载任务列表"></ul>
+    </section>
+
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>

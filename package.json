@@ -1,11 +1,12 @@
 {
-  "name": "my-app",
+  "name": "app-motrix",
   "private": true,
   "type": "module",
+  "version": "1.0.0",
   "scripts": {
-    "dev": "acdev dev",
-    "build": "acdev build",
-    "check": "acdev check"
+    "dev": "acde dev",
+    "build": "NODE_ENV=production acde build",
+    "check": "NODE_ENV=production acde check"
   },
   "devDependencies": {
     "@acde/api": "https://pkgs.dopame.ai/acdev/0.1.3/acde-api-0.1.3.tar.gz"
