@@ -9,7 +9,7 @@
     "check": "NODE_ENV=production acde check"
   },
   "devDependencies": {
-    "@acde/api": "https://pkgs.dopame.ai/acdev/0.1.3/acde-api-0.1.3.tar.gz"
+    "@acde/api": "https://pkgs.dopame.ai/acdev/1.2.3/acde-api-1.2.3.tar.gz"
   },
   "packageManager": "bun@1.4.5"
 }

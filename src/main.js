@@ -1,4 +1,5 @@
 /// <reference types="@acde/api/app" />
+import { actions } from 'acde:actions'
 
 const $ = (id) => document.getElementById(id)
 let timer = null
@@ -245,6 +246,69 @@ function install() {
   $('refresh').addEventListener('click', refresh)
   $('clear-completed').addEventListener('click', clearCompleted)
   timer = setInterval(refresh, 1500)
+}
+
+// Dopame OS 总管调用：功能声明在 acde.config.jsonc，处理函数在这里注册。
+// 逻辑复用页面的同源 JSON-RPC 代理（/api/rpc），后端再把请求转给随包 aria2。
+function actionError(e) {
+    return { error: { code: 'failed', message: e instanceof Error ? e.message : String(e) } }
+}
+
+actions.handle('add_download', async (args, call) => {
+    if (typeof args.url !== 'string' || !/^https?:\/\//i.test(args.url)) {
+        return { error: { code: 'bad_args', message: 'url 必须是 http 或 https 链接' } }
+    }
+    if (typeof args.subdir === 'string' && (args.subdir.includes('..') || args.subdir.startsWith('/'))) {
+        return { error: { code: 'bad_args', message: 'subdir 不能是绝对路径或包含 ..' } }
+    }
+    try {
+        const options = { split: '1', ...(args.subdir ? { dir: `private-downloads/${args.subdir}` } : {}) }
+        const gid = await rpc('aria2.addUri', [args.url], options)
+        return { ok: true, output: { gid: String(gid), status: 'active' } }
+    } catch (e) {
+        return actionError(e)
+    }
+})
+
+actions.handle('list_tasks', async (args, call) => {
+    try {
+        const keys = ['gid', 'status', 'totalLength', 'completedLength', 'downloadSpeed', 'files', 'errorMessage']
+        const [active, waiting, stopped] = await Promise.all([
+            rpc('aria2.tellActive', keys),
+            rpc('aria2.tellWaiting', 0, 100, keys),
+            rpc('aria2.tellStopped', 0, 100, keys),
+        ])
+        const items = [
+            ...active.map((t) => normalize(t, 'active')),
+            ...waiting.map((t) => normalize(t, t.status === 'paused' ? 'paused' : 'waiting')),
+            ...stopped.filter((t) => t.status !== 'removed').map((t) => normalize(t, t.status)),
+        ]
+        const tasks = items.map((t) => ({
+            gid: t.gid,
+            status: t.status,
+            filename: t.filename,
+            totalLength: t.totalLength,
+            completedLength: t.completedLength,
+            downloadSpeed: t.downloadSpeed,
+        }))
+        return { ok: true, output: { tasks } }
+    } catch (e) {
+        return actionError(e)
+    }
+})
+
+for (const [name, method] of [['pause_task', 'aria2.pause'], ['resume_task', 'aria2.unpause'], ['delete_task', 'aria2.remove']]) {
+    actions.handle(name, async (args, call) => {
+        if (typeof args.gid !== 'string' || !args.gid) {
+            return { error: { code: 'bad_args', message: '缺少 gid' } }
+        }
+        try {
+            await rpc(method, args.gid)
+            return { ok: true, output: { ok: true } }
+        } catch (e) {
+            return actionError(e)
+        }
+    })
 }
 
 install()

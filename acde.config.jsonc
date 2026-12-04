@@ -13,5 +13,147 @@
   "backend": {
     "entry": "server.ts",
     "port": 3000
+  },
+  "actions": [
+  {
+    "name": "add_download",
+    "description": "添加一个 HTTP/HTTPS 下载任务。url 是下载链接；subdir 可选，是应用下载目录下的子目录名。返回任务 gid。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "http 或 https 下载链接"
+        },
+        "subdir": {
+          "type": "string",
+          "description": "可选子目录，不能是绝对路径或包含 .."
+        }
+      },
+      "required": [
+        "url"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "gid": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      }
+    },
+    "annotations": {
+      "destructive": false
+    }
+  },
+  {
+    "name": "list_tasks",
+    "description": "列出当前所有下载任务，包含 gid、状态、文件名、总大小、已下载大小与速度。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "annotations": {
+      "destructive": false,
+      "toolRisk": "readOnly"
+    }
+  },
+  {
+    "name": "pause_task",
+    "description": "按 gid 暂停一个正在下载的任务。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "gid": {
+          "type": "string",
+          "description": "任务 gid"
+        }
+      },
+      "required": [
+        "gid"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      }
+    },
+    "annotations": {
+      "destructive": false
+    }
+  },
+  {
+    "name": "resume_task",
+    "description": "按 gid 继续一个已暂停的任务。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "gid": {
+          "type": "string",
+          "description": "任务 gid"
+        }
+      },
+      "required": [
+        "gid"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      }
+    },
+    "annotations": {
+      "destructive": false
+    }
+  },
+  {
+    "name": "delete_task",
+    "description": "按 gid 删除一个下载任务（会移除该任务，属于破坏性操作）。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "gid": {
+          "type": "string",
+          "description": "任务 gid"
+        }
+      },
+      "required": [
+        "gid"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      }
+    },
+    "annotations": {
+      "destructive": true,
+      "toolRisk": "destructive"
+    }
   }
+]
 }

@@ -42,7 +42,7 @@ e2e：`NODE_ENV=production bun /opt/homebrew/lib/node_modules/@dopame/acdev/acde
 ## 总管
 
 - **总管能操作**：新建下载的输入框、按钮、任务项、状态文字都有可读名字和角色，状态以文字呈现。
-- **总管能调用**：当前 acdev/SDK 0.1.3 尚无 `actions`，待公告后补声明与处理函数。
+- **总管能调用（已启用，acdev 1.2.3）**：声明 5 个功能：`add_download`（添加下载）、`list_tasks`（列出任务）、`pause_task`（暂停）、`resume_task`（继续）、`delete_task`（删除，标记为破坏性操作）。处理函数在 `src/main.js` 用 `acde:actions` 注册，复用页面的同源 JSON-RPC 代理转给随包 aria2。本机 `acdev action motrix <name> '<json>'` 五个功能已逐条实测通过（返回 `approved: false`）。
 
 ## AI 工具
 
