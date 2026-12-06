@@ -2,7 +2,7 @@
 // aria2's JSON-RPC is exposed to the page as same-origin /api/rpc; no TCP port
 // is opened by this backend (acdev rewrites listen() to a private socket).
 import { spawn, type ChildProcess } from 'node:child_process'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, statSync, createReadStream } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, statSync, createReadStream, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
@@ -18,6 +18,36 @@ function dataDir(): string {
 }
 function downloadDir(): string {
     return join(dataDir(), 'downloads')
+}
+
+type Settings = { maxConcurrent: string; subdir: string }
+
+function settingsFile(): string {
+    return join(dataDir(), 'settings.json')
+}
+
+// Settings live in a plain JSON file in the app data dir so they survive a
+// restart; aria2 itself does not persist global options.
+function loadSettings(): Settings {
+    try {
+        const raw = JSON.parse(readFileSync(settingsFile(), 'utf8')) as Partial<Settings>
+        const n = Number(raw.maxConcurrent)
+        return {
+            maxConcurrent: Number.isInteger(n) && n >= 1 && n <= 16 ? String(n) : MAX_CONCURRENT,
+            subdir: typeof raw.subdir === 'string' && !raw.subdir.includes('..') && !raw.subdir.startsWith('/') ? raw.subdir : '',
+        }
+    } catch {
+        return { maxConcurrent: MAX_CONCURRENT, subdir: '' }
+    }
+}
+
+function saveSettings(s: Settings): void {
+    mkdirSync(dataDir(), { recursive: true })
+    writeFileSync(settingsFile(), JSON.stringify(s, null, 2))
+}
+
+function downloadRoot(s: Settings): string {
+    return s.subdir ? safeDownloadPath(join(downloadDir(), s.subdir)) : downloadDir()
 }
 
 function binaryName(): string {
@@ -46,7 +76,8 @@ async function ensureAria2(): Promise<string> {
     if (rpcUrl) return rpcUrl
     if (starting) return starting
     starting = (async () => {
-        const downloads = downloadDir()
+        const settings = loadSettings()
+        const downloads = downloadRoot(settings)
         mkdirSync(downloads, { recursive: true })
         const secret = 'acde-motrix'
         const bin = binaryPath()
@@ -64,7 +95,7 @@ async function ensureAria2(): Promise<string> {
                     '--rpc-allow-origin-all=true',
                     `--dir=${downloads}`,
                     '--continue=true',
-                    `--max-concurrent-downloads=${MAX_CONCURRENT}`,
+                    `--max-concurrent-downloads=${settings.maxConcurrent}`,
                     '--disable-ipv6=true',
                 ],
                 {
@@ -133,6 +164,11 @@ export default {
                 return json({ ok: true, rpc: rpc.replace(/\d+\/jsonrpc/, '<port>/jsonrpc') })
             }
 
+            // Saved settings for the page, restored on every start.
+            if (url.pathname === '/api/settings' && request.method === 'GET') {
+                return json(loadSettings())
+            }
+
             // Same-origin JSON-RPC proxy: the page never learns the aria2 port.
             if (url.pathname === '/api/rpc' && request.method === 'POST') {
                 const rpc = await ensureAria2()
@@ -154,6 +190,19 @@ export default {
                         options.dir = safeDownloadPath(join(downloadDir(), options.dir.slice('private-downloads/'.length)))
                     }
                     params[optionIndex] = options
+                }
+                // Persist settings the page changed so they survive a restart.
+                if (body.method === 'aria2.changeGlobalOption' && params[0] && typeof params[0] === 'object') {
+                    const options = params[0] as Record<string, unknown>
+                    const next = loadSettings()
+                    const n = Number(options['max-concurrent-downloads'])
+                    if (Number.isInteger(n) && n >= 1 && n <= 16) next.maxConcurrent = String(n)
+                    if (typeof options.dir === 'string') {
+                        const root = resolve(downloadDir())
+                        if (options.dir === root) next.subdir = ''
+                        else if (options.dir.startsWith(root + sep)) next.subdir = options.dir.slice(root.length + 1)
+                    }
+                    saveSettings(next)
                 }
                 const response = await fetch(rpc, {
                     method: 'POST',

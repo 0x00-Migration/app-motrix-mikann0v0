@@ -2,6 +2,14 @@
 
 把 [agalwood/Motrix](https://github.com/agalwood/Motrix) 迁进 Dopame OS：下载核心 aria2 1.37.0 随包带上，网页前端 + 薄后端一起打包，在干净环境只装应用即可使用。
 
+
+## 安装与启动
+
+- 安装包：`acdev build` 生成的 `.acde/`（每次 push 的 CI Artifacts 里也有）。本机实测 `acdev install .` 成功，安装到 `~/.local/share/acde/packages/motrix`；验收环境可直接安装同一个包。
+- 打开：在 Dopame OS 应用启动器里点「Motrix 下载管理器」；开发机可用 `acdev dev`，装了 Dopame 桌面包后用 `acdev dev --desktop dopame`。
+- 不需要现场安装服务、不需要手动补依赖或敲命令、不需要配置文件；应用首次启动即可用（jq 的收藏与历史、Kuma 的 SQLite、Motrix 的下载目录都自动创建在应用数据目录）。
+- 应用数据写在 `ACDE_APP_DATA`（见下「服务」一节），不写安装目录；关闭后重新打开，数据与设置保留。Motrix 的「同时下载数」和「下载目录」保存在 `settings.json`，启动时重新应用到 aria2（实测重启后仍为 9 / persist）。
+
 ## 原项目
 
 - 地址：https://github.com/agalwood/Motrix

@@ -225,6 +225,11 @@ async function clearCompleted() {
 }
 
 function install() {
+  // Restore saved settings so a restart keeps the user's choices.
+  fetch('/api/settings').then((r) => r.json()).then((s) => {
+    if (typeof s.maxConcurrent === 'string') $('concurrent').value = s.maxConcurrent
+    if (typeof s.subdir === 'string') $('downloaddir').value = s.subdir
+  }).catch(() => {})
   $('add').addEventListener('click', addDownload)
   $('batch-add').addEventListener('click', async () => {
     const urls = $('batch').value.split('\n').map((s) => s.trim()).filter(Boolean)
