@@ -142,13 +142,18 @@ export default {
                 }
                 const params = [...body.params]
                 // Resolve the optional user-supplied subdirectory to an absolute path
-                // inside the app data directory.
-                if (body.method === 'aria2.addUri' && params.length >= 2 && params[1] && typeof params[1] === 'object') {
-                    const options = { ...(params[1] as Record<string, unknown>) }
+                // inside the app data directory. Used both when adding a task and when
+                // changing the global download directory in settings.
+                const optionIndex = body.method === 'aria2.addUri' ? 1 : 0
+                if (
+                    (body.method === 'aria2.addUri' || body.method === 'aria2.changeGlobalOption') &&
+                    params.length > optionIndex && params[optionIndex] && typeof params[optionIndex] === 'object'
+                ) {
+                    const options = { ...(params[optionIndex] as Record<string, unknown>) }
                     if (typeof options.dir === 'string' && options.dir.startsWith('private-downloads/')) {
                         options.dir = safeDownloadPath(join(downloadDir(), options.dir.slice('private-downloads/'.length)))
                     }
-                    params[1] = options
+                    params[optionIndex] = options
                 }
                 const response = await fetch(rpc, {
                     method: 'POST',

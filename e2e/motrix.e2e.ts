@@ -70,3 +70,17 @@ test('4. 新功能：批量添加下载链接', async ({ app }) => {
     await app.getByRole('button', { name: '批量添加' }).click()
     await expect(app.getByRole('status')).toContainText('批量添加 2 个任务', { timeout: 15000 })
 })
+
+test('5. 下载设置：修改下载目录', async ({ app }) => {
+    await app.getByRole('textbox', { name: '下载目录', exact: true }).fill('probe')
+    await app.getByRole('button', { name: '保存设置' }).click()
+    await expect(app.getByRole('status')).toContainText('下载目录 probe', { timeout: 10000 })
+    const opt = await app.evaluate(`(async () => {
+        const res = await fetch('/api/rpc', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method: 'aria2.getGlobalOption', params: [] }) })
+        const d = await res.json()
+        return { dir: d.result && d.result.dir }
+    })()`)
+    expect(opt.dir).toMatch(/\/downloads\/probe$/)
+    await app.getByRole('textbox', { name: '下载目录', exact: true }).fill('')
+    await app.getByRole('button', { name: '保存设置' }).click()
+})

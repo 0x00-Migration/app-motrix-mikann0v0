@@ -155,5 +155,34 @@
       "toolRisk": "destructive"
     }
   }
+  ,
+  {
+  "name": "set_download_dir",
+  "description": "修改默认下载目录（应用数据目录内的子目录）。subdir 留空表示恢复默认下载目录。",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "subdir": {
+        "type": "string",
+        "description": "应用内的子目录名，不能是绝对路径或包含 .."
+      }
+    },
+    "required": []
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "subdir": {
+        "type": "string"
+      }
+    }
+  },
+  "annotations": {
+    "destructive": false
+  }
+}
 ]
 }

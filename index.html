@@ -56,7 +56,9 @@ https://example.com/b.zip" style="width:100%;border:1px solid #d4d2de;border-rad
 
     <section class="card" aria-labelledby="settings-heading">
       <h2 id="settings-heading" style="font-size:15px;margin:0 0 8px">下载设置</h2>
-      <label for="concurrent">同时下载数（1–16）</label>
+      <label for="downloaddir">下载目录（应用内子目录，可留空表示默认目录）</label>
+      <input id="downloaddir" type="text" aria-label="下载目录" placeholder="例如：books" style="width:220px" />
+      <label for="concurrent" style="margin-top:8px">同时下载数（1–16）</label>
       <input id="concurrent" type="text" aria-label="同时下载数" value="5" style="width:120px" />
       <div class="row"><button type="button" id="save-settings">保存设置</button></div>
     </section>

@@ -31,8 +31,9 @@
 2. 对下载中任务点「暂停」 → 状态变「已暂停」；点「继续」 → 变回「下载中」；点「删除」 → 任务消失（e2e 第 2 条）。
 3. 已完成任务点「打开文件」 → 后端从应用数据目录回传文件（已手动验证 `/api/file` 返回 200 与 `Content-Disposition: attachment`）。
 4. 「下载设置」改「同时下载数」为 3 并保存 → 通过 `aria2.changeGlobalOption` 生效，状态栏提示成功（e2e 第 3 条）。
+5. 「下载设置」改「下载目录」为 `probe` 并保存 → 状态栏提示成功；随后 `aria2.getGlobalOption` 的 `dir` 变为应用数据目录下 `downloads/probe`（e2e 第 5 条）。留空则恢复默认下载目录。
 
-e2e：`NODE_ENV=production bun /opt/homebrew/lib/node_modules/@dopame/acdev/acdev.mjs test`，测试自带限速 HTTP 服务，4/4 通过。
+e2e：`~/.acdev/bin/acdev test`，测试自带限速 HTTP 服务，5/5 通过。
 
 ## 新功能
 
@@ -42,7 +43,7 @@ e2e：`NODE_ENV=production bun /opt/homebrew/lib/node_modules/@dopame/acdev/acde
 ## 总管
 
 - **总管能操作**：新建下载的输入框、按钮、任务项、状态文字都有可读名字和角色，状态以文字呈现。
-- **总管能调用（已启用，acdev 1.2.3）**：声明 5 个功能：`add_download`（添加下载）、`list_tasks`（列出任务）、`pause_task`（暂停）、`resume_task`（继续）、`delete_task`（删除，标记为破坏性操作）。处理函数在 `src/main.js` 用 `acde:actions` 注册，复用页面的同源 JSON-RPC 代理转给随包 aria2。本机 `acdev action motrix <name> '<json>'` 五个功能已逐条实测通过（返回 `approved: false`）。
+- **总管能调用（已启用，acdev 1.2.3）**：声明 6 个功能：`add_download`（添加下载）、`list_tasks`（列出任务）、`pause_task`（暂停）、`resume_task`（继续）、`delete_task`（删除，标记为破坏性操作）、`set_download_dir`（修改下载目录）。处理函数在 `src/main.js` 用 `acde:actions` 注册，复用页面的同源 JSON-RPC 代理转给随包 aria2。本机 `acdev action motrix <name> '<json>'` 六个功能已逐条实测通过（返回 `approved: false`）。
 
 ## AI 工具
 

@@ -199,9 +199,15 @@ async function saveSettings() {
     error('同时下载数必须是 1–16 的整数')
     return
   }
+  const subdir = $('downloaddir').value.trim()
+  if (subdir && (subdir.includes('..') || subdir.startsWith('/'))) {
+    error('下载目录不能是绝对路径或包含 ..')
+    return
+  }
   try {
-    await rpc('aria2.changeGlobalOption', { 'max-concurrent-downloads': String(n) })
-    status(`已保存：同时下载数 ${n}`)
+    const options = { 'max-concurrent-downloads': String(n), dir: `private-downloads/${subdir}` }
+    await rpc('aria2.changeGlobalOption', options)
+    status(`已保存：同时下载数 ${n}，下载目录 ${subdir || '默认'}`)
     error('')
   } catch (e) {
     error(e.message)
@@ -292,6 +298,19 @@ actions.handle('list_tasks', async (args, call) => {
             downloadSpeed: t.downloadSpeed,
         }))
         return { ok: true, output: { tasks } }
+    } catch (e) {
+        return actionError(e)
+    }
+})
+
+actions.handle('set_download_dir', async (args, call) => {
+    const subdir = typeof args.subdir === 'string' ? args.subdir.trim() : ''
+    if (subdir.includes('..') || subdir.startsWith('/')) {
+        return { error: { code: 'bad_args', message: '下载目录不能是绝对路径或包含 ..' } }
+    }
+    try {
+        await rpc('aria2.changeGlobalOption', { dir: `private-downloads/${subdir}` })
+        return { ok: true, output: { ok: true, subdir } }
     } catch (e) {
         return actionError(e)
     }
