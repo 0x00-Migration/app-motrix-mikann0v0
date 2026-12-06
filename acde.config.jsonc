@@ -5,7 +5,7 @@
   "name": "app-motrix",
   "label": "Motrix 下载管理器",
   "version": "1.0.0",
-  "icon": "download",
+  "icon": "folder-download",
   "entry": "index.html",
   "framework": "none",
   "size": [1100, 780],

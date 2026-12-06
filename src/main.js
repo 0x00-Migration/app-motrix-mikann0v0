@@ -3,6 +3,9 @@ import { actions } from 'acde:actions'
 
 const $ = (id) => document.getElementById(id)
 let timer = null
+let refreshing = false
+let pollFailed = false
+let lastRenderSig = ''
 
 function status(text) {
   $('status').textContent = text || ''
@@ -17,7 +20,7 @@ async function rpc(method, ...params) {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ method, params }),
   })
-  const data = await res.json()
+  const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
   if (data.error) throw new Error(data.error.message || 'aria2 调用失败')
   return data.result
@@ -27,11 +30,55 @@ function human(bytes) {
   const n = Number(bytes || 0)
   if (n < 1024) return `${n} B`
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
-  return `${(n / 1024 / 1024).toFixed(1)} MB`
+  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`
+  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`
 }
 
 function speed(bytes) {
   return `${human(bytes)}/s`
+}
+
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {}
+  try {
+    const area = document.createElement('textarea')
+    area.value = text
+    area.setAttribute('readonly', '')
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.appendChild(area)
+    area.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(area)
+    return ok
+  } catch {
+    return false
+  }
+}
+
+async function deleteTaskByGid(gid, knownStatus) {
+  if (knownStatus === 'complete' || knownStatus === 'error' || knownStatus === 'removed') {
+    await rpc('aria2.removeDownloadResult', gid)
+    return
+  }
+  try {
+    await rpc('aria2.forceRemove', gid)
+  } catch (e) {
+    if (/not found/i.test(e.message)) {
+      await rpc('aria2.removeDownloadResult', gid)
+    } else {
+      throw e
+    }
+  }
+}
+
+function isBadSubdir(subdir) {
+  return !!(subdir && (subdir.includes('..') || subdir.startsWith('/')))
 }
 
 function taskElement(task, active) {
@@ -63,12 +110,15 @@ function taskElement(task, active) {
   const fill = document.createElement('div')
   fill.style.width = `${percent}%`
   fill.setAttribute('role', 'progressbar')
+  fill.setAttribute('aria-valuenow', String(Math.round(percent)))
+  fill.setAttribute('aria-valuemin', '0')
+  fill.setAttribute('aria-valuemax', '100')
   fill.setAttribute('aria-label', `下载进度 ${percent.toFixed(0)}%`)
   bar.appendChild(fill)
 
   const actions = document.createElement('div')
   actions.className = 'actions'
-  const make = (label, aria, fn) => {
+  const make = (label, aria, fn, skipRefresh = false) => {
     const b = document.createElement('button')
     b.type = 'button'
     b.textContent = label
@@ -76,14 +126,17 @@ function taskElement(task, active) {
     b.onclick = async () => {
       try {
         await fn()
-        await refresh()
+        if (!skipRefresh) {
+          error('')
+          await refresh(true)
+        }
       } catch (e) {
         error(e.message)
       }
     }
     return b
   }
-  if (task.status === 'active') {
+  if (task.status === 'active' || task.status === 'waiting') {
     actions.appendChild(make('暂停', `暂停 ${name.textContent}`, () => rpc('aria2.pause', task.gid)))
   } else if (task.status === 'paused') {
     actions.appendChild(make('继续', `继续 ${name.textContent}`, () => rpc('aria2.unpause', task.gid)))
@@ -93,34 +146,33 @@ function taskElement(task, active) {
     if (path) {
       actions.appendChild(
         make('打开文件', `打开 ${name.textContent}`, async () => {
-          const res = await fetch('/api/file?path=' + encodeURIComponent(path))
+          const href = '/api/file?path=' + encodeURIComponent(path)
+          const res = await fetch(href, { method: 'HEAD' })
           if (!res.ok) {
-            const data = await res.json().catch(() => ({}))
+            const getRes = await fetch(href)
+            const data = await getRes.json().catch(() => ({}))
             throw new Error(data.error || '无法打开文件')
           }
-          const blob = await res.blob()
           const a = document.createElement('a')
-          a.href = URL.createObjectURL(blob)
+          a.href = href
           a.download = name.textContent
+          document.body.appendChild(a)
           a.click()
-          setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-        }),
+          document.body.removeChild(a)
+        }, true),
       )
     }
   }
   const uri = task.files?.[0]?.uris?.[0]?.uri || ''
   const copy = make('复制链接', `复制链接 ${name.textContent}`, async () => {
     if (!uri) throw new Error('该任务没有下载链接')
-    status(`已复制链接：${uri}`)
-    document.getElementById('copied-link').textContent = `已复制链接：${uri}`
-    try {
-      await navigator.clipboard.writeText(uri)
-    } catch {
-      // The visible status still confirms which link was copied.
-    }
-  })
+    const ok = await copyText(uri)
+    const msg = ok ? `已复制链接：${uri}` : `下载链接（请手动复制）：${uri}`
+    status(msg)
+    $('copied-link').textContent = msg
+  }, true)
   actions.appendChild(copy)
-  actions.appendChild(make('删除', `删除 ${name.textContent}`, () => rpc('aria2.remove', task.gid)))
+  actions.appendChild(make('删除', `删除 ${name.textContent}`, () => deleteTaskByGid(task.gid, task.status)))
 
   li.append(title, meta, bar, actions)
   return li
@@ -140,32 +192,48 @@ function normalize(raw, state) {
   }
 }
 
-async function refresh() {
+async function fetchAllTasks() {
+  const keys = ['gid', 'status', 'totalLength', 'completedLength', 'downloadSpeed', 'files', 'errorMessage']
+  const [active, waiting, stopped] = await Promise.all([
+    rpc('aria2.tellActive', keys),
+    rpc('aria2.tellWaiting', 0, 100, keys),
+    rpc('aria2.tellStopped', -1, 100, keys),
+  ])
+  return [
+    ...active.map((t) => normalize(t, 'active')),
+    ...waiting.map((t) => normalize(t, t.status === 'paused' ? 'paused' : 'waiting')),
+    ...stopped.filter((t) => t.status !== 'removed').map((t) => normalize(t, t.status)),
+  ]
+}
+
+async function refresh(force = false) {
+  if (refreshing && !force) return
+  refreshing = true
   try {
-    const keys = ['gid', 'status', 'totalLength', 'completedLength', 'downloadSpeed', 'files', 'errorMessage']
-    const [active, waiting, stopped] = await Promise.all([
-      rpc('aria2.tellActive', keys),
-      rpc('aria2.tellWaiting', 0, 100, keys),
-      rpc('aria2.tellStopped', 0, 100, keys),
-    ])
-    const list = $('tasks')
-    list.replaceChildren()
-    const items = [
-      ...active.map((t) => normalize(t, 'active')),
-      ...waiting.map((t) => normalize(t, t.status === 'paused' ? 'paused' : 'waiting')),
-      ...stopped.filter((t) => t.status !== 'removed').map((t) => normalize(t, t.status)),
-    ]
-    if (!items.length) {
-      const li = document.createElement('li')
-      li.textContent = '还没有下载任务，添加一个链接开始吧。'
-      list.appendChild(li)
+    const items = await fetchAllTasks()
+    const sig = items.map((t) => `${t.gid}:${t.status}:${t.completedLength}/${t.totalLength}:${t.downloadSpeed}:${t.filename}:${t.errorMessage}`).join('|')
+    if (force || sig !== lastRenderSig) {
+      lastRenderSig = sig
+      const list = $('tasks')
+      list.replaceChildren()
+      if (!items.length) {
+        const li = document.createElement('li')
+        li.textContent = '还没有下载任务，添加一个链接开始吧。'
+        list.appendChild(li)
+      }
+      for (const item of items) {
+        list.appendChild(taskElement(item, item.status === 'active'))
+      }
     }
-    for (const item of items) {
-      list.appendChild(taskElement(item, item.status === 'active'))
+    if (pollFailed) {
+      pollFailed = false
+      error('')
     }
-    error('')
   } catch (e) {
+    pollFailed = true
     error(e.message)
+  } finally {
+    refreshing = false
   }
 }
 
@@ -177,7 +245,7 @@ async function addDownload() {
     return
   }
   const subdir = $('subdir').value.trim()
-  if (subdir && (subdir.includes('..') || subdir.startsWith('/'))) {
+  if (isBadSubdir(subdir)) {
     error('子目录不能是绝对路径或包含 ..')
     return
   }
@@ -186,7 +254,7 @@ async function addDownload() {
     const gid = await rpc('aria2.addUri', [url], options)
     status(`已添加任务 ${gid}`)
     $('url').value = ''
-    await refresh()
+    await refresh(true)
   } catch (e) {
     error(e.message)
   }
@@ -200,14 +268,15 @@ async function saveSettings() {
     return
   }
   const subdir = $('downloaddir').value.trim()
-  if (subdir && (subdir.includes('..') || subdir.startsWith('/'))) {
+  if (isBadSubdir(subdir)) {
     error('下载目录不能是绝对路径或包含 ..')
     return
   }
   try {
-    const options = { 'max-concurrent-downloads': String(n), dir: `private-downloads/${subdir}` }
+    const cleanSubdir = subdir === '.' ? '' : subdir
+    const options = { 'max-concurrent-downloads': String(n), dir: `private-downloads/${cleanSubdir}` }
     await rpc('aria2.changeGlobalOption', options)
-    status(`已保存：同时下载数 ${n}，下载目录 ${subdir || '默认'}`)
+    status(`已保存：同时下载数 ${n}，下载目录 ${cleanSubdir || '默认'}`)
     error('')
   } catch (e) {
     error(e.message)
@@ -216,9 +285,10 @@ async function saveSettings() {
 
 async function clearCompleted() {
   try {
-    await rpc('aria2.removeDownloadResult', 'all')
+    await rpc('aria2.purgeDownloadResult')
     status('已清除已完成记录')
-    await refresh()
+    error('')
+    await refresh(true)
   } catch (e) {
     error(e.message)
   }
@@ -237,26 +307,38 @@ function install() {
       error('请至少填写一个下载链接')
       return
     }
+    const subdir = $('subdir').value.trim()
+    if (isBadSubdir(subdir)) {
+      error('子目录不能是绝对路径或包含 ..')
+      return
+    }
     let added = 0
+    const failedLines = []
+    const errors = []
+    const options = { split: '1', ...(subdir ? { dir: `private-downloads/${subdir}` } : {}) }
     for (const url of urls) {
-      if (!/^https?:\/\//i.test(url)) continue
+      if (!/^https?:\/\//i.test(url)) {
+        failedLines.push(url)
+        errors.push(`链接格式无效：${url}`)
+        continue
+      }
       try {
-        await rpc('aria2.addUri', [url], { split: '1' })
+        await rpc('aria2.addUri', [url], options)
         added++
       } catch (e) {
-        error(e.message)
+        failedLines.push(url)
+        errors.push(`${url}: ${e.message}`)
       }
     }
-    status(`批量添加 ${added} 个任务`)
-    if (added) {
-      $('batch').value = ''
-      await refresh()
-    }
+    $('batch').value = failedLines.join('\n')
+    status(`批量添加 ${added} 个任务${failedLines.length ? `，失败 ${failedLines.length} 个` : ''}`)
+    error(errors.join('；'))
+    if (added) await refresh(true)
   })
   $('save-settings').addEventListener('click', saveSettings)
-  $('refresh').addEventListener('click', refresh)
+  $('refresh').addEventListener('click', () => refresh(true))
   $('clear-completed').addEventListener('click', clearCompleted)
-  timer = setInterval(refresh, 1500)
+  timer = setInterval(() => refresh(false), 1500)
 }
 
 // Dopame OS 总管调用：功能声明在 acde.config.jsonc，处理函数在这里注册。
@@ -265,35 +347,34 @@ function actionError(e) {
     return { error: { code: 'failed', message: e instanceof Error ? e.message : String(e) } }
 }
 
-actions.handle('add_download', async (args, call) => {
-    if (typeof args.url !== 'string' || !/^https?:\/\//i.test(args.url)) {
+actions.handle('add_download', async (args) => {
+    const a = args && typeof args === 'object' ? args : {}
+    const url = typeof a.url === 'string' ? a.url.trim() : ''
+    if (!/^https?:\/\//i.test(url)) {
         return { error: { code: 'bad_args', message: 'url 必须是 http 或 https 链接' } }
     }
-    if (typeof args.subdir === 'string' && (args.subdir.includes('..') || args.subdir.startsWith('/'))) {
+    const subdir = typeof a.subdir === 'string' ? a.subdir.trim() : ''
+    if (isBadSubdir(subdir)) {
         return { error: { code: 'bad_args', message: 'subdir 不能是绝对路径或包含 ..' } }
     }
     try {
-        const options = { split: '1', ...(args.subdir ? { dir: `private-downloads/${args.subdir}` } : {}) }
-        const gid = await rpc('aria2.addUri', [args.url], options)
-        return { ok: true, output: { gid: String(gid), status: 'active' } }
+        const options = { split: '1', ...(subdir ? { dir: `private-downloads/${subdir}` } : {}) }
+        const gid = await rpc('aria2.addUri', [url], options)
+        let taskStatus = 'active'
+        try {
+            const info = await rpc('aria2.tellStatus', String(gid), ['status'])
+            if (info && info.status) taskStatus = info.status
+        } catch {}
+        await refresh(true)
+        return { ok: true, output: { gid: String(gid), status: taskStatus } }
     } catch (e) {
         return actionError(e)
     }
 })
 
-actions.handle('list_tasks', async (args, call) => {
+actions.handle('list_tasks', async () => {
     try {
-        const keys = ['gid', 'status', 'totalLength', 'completedLength', 'downloadSpeed', 'files', 'errorMessage']
-        const [active, waiting, stopped] = await Promise.all([
-            rpc('aria2.tellActive', keys),
-            rpc('aria2.tellWaiting', 0, 100, keys),
-            rpc('aria2.tellStopped', 0, 100, keys),
-        ])
-        const items = [
-            ...active.map((t) => normalize(t, 'active')),
-            ...waiting.map((t) => normalize(t, t.status === 'paused' ? 'paused' : 'waiting')),
-            ...stopped.filter((t) => t.status !== 'removed').map((t) => normalize(t, t.status)),
-        ]
+        const items = await fetchAllTasks()
         const tasks = items.map((t) => ({
             gid: t.gid,
             status: t.status,
@@ -308,32 +389,69 @@ actions.handle('list_tasks', async (args, call) => {
     }
 })
 
-actions.handle('set_download_dir', async (args, call) => {
-    const subdir = typeof args.subdir === 'string' ? args.subdir.trim() : ''
-    if (subdir.includes('..') || subdir.startsWith('/')) {
+actions.handle('set_download_dir', async (args) => {
+    const a = args && typeof args === 'object' ? args : {}
+    const rawSubdir = typeof a.subdir === 'string' ? a.subdir.trim() : ''
+    const subdir = rawSubdir === '.' ? '' : rawSubdir
+    if (isBadSubdir(subdir)) {
         return { error: { code: 'bad_args', message: '下载目录不能是绝对路径或包含 ..' } }
     }
     try {
         await rpc('aria2.changeGlobalOption', { dir: `private-downloads/${subdir}` })
+        $('downloaddir').value = subdir
+        await refresh(true)
         return { ok: true, output: { ok: true, subdir } }
     } catch (e) {
         return actionError(e)
     }
 })
 
-for (const [name, method] of [['pause_task', 'aria2.pause'], ['resume_task', 'aria2.unpause'], ['delete_task', 'aria2.remove']]) {
-    actions.handle(name, async (args, call) => {
-        if (typeof args.gid !== 'string' || !args.gid) {
-            return { error: { code: 'bad_args', message: '缺少 gid' } }
-        }
+actions.handle('pause_task', async (args) => {
+    const a = args && typeof args === 'object' ? args : {}
+    if (typeof a.gid !== 'string' || !a.gid) {
+        return { error: { code: 'bad_args', message: '缺少 gid' } }
+    }
+    try {
+        await rpc('aria2.pause', a.gid)
+        await refresh(true)
+        return { ok: true, output: { ok: true } }
+    } catch (e) {
+        return actionError(e)
+    }
+})
+
+actions.handle('resume_task', async (args) => {
+    const a = args && typeof args === 'object' ? args : {}
+    if (typeof a.gid !== 'string' || !a.gid) {
+        return { error: { code: 'bad_args', message: '缺少 gid' } }
+    }
+    try {
+        await rpc('aria2.unpause', a.gid)
+        await refresh(true)
+        return { ok: true, output: { ok: true } }
+    } catch (e) {
+        return actionError(e)
+    }
+})
+
+actions.handle('delete_task', async (args) => {
+    const a = args && typeof args === 'object' ? args : {}
+    if (typeof a.gid !== 'string' || !a.gid) {
+        return { error: { code: 'bad_args', message: '缺少 gid' } }
+    }
+    try {
+        let taskStatus = ''
         try {
-            await rpc(method, args.gid)
-            return { ok: true, output: { ok: true } }
-        } catch (e) {
-            return actionError(e)
-        }
-    })
-}
+            const info = await rpc('aria2.tellStatus', a.gid, ['status'])
+            if (info && info.status) taskStatus = info.status
+        } catch {}
+        await deleteTaskByGid(a.gid, taskStatus)
+        await refresh(true)
+        return { ok: true, output: { ok: true } }
+    } catch (e) {
+        return actionError(e)
+    }
+})
 
 install()
-refresh()
+refresh(true)

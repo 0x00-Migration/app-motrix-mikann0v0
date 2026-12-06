@@ -4,9 +4,9 @@
   "type": "module",
   "version": "1.0.0",
   "scripts": {
-    "dev": "acde dev",
-    "build": "NODE_ENV=production acde build",
-    "check": "NODE_ENV=production acde check"
+    "dev": "acdev dev",
+    "build": "NODE_ENV=production acdev build",
+    "check": "NODE_ENV=production acdev check"
   },
   "devDependencies": {
     "@acde/api": "https://pkgs.dopame.ai/acdev/1.2.3/acde-api-1.2.3.tar.gz"

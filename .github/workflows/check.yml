@@ -14,8 +14,6 @@ concurrency:
 
 env:
   ACDEV_VERSION: 1.2.3
-  # Bun's bundler folds process.env.NODE_ENV at build time; Uptime Kuma must be
-  # built as production or it enables its development inspector.
   NODE_ENV: production
 
 jobs:

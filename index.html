@@ -8,7 +8,15 @@
       :root { color-scheme: light dark; --accent: #16a34a; }
       * { box-sizing: border-box }
       body { margin:0; padding:20px 24px 40px; font:14px/1.5 system-ui,"PingFang SC",sans-serif; color:#1f1d26; background:#f6f5fa }
-      @media (prefers-color-scheme: dark) { body { color:#eceaf3; background:#1b1a22 } .card,input,select { background:#25242e;color:#eceaf3;border-color:#3a3946 } }
+      @media (prefers-color-scheme: dark) {
+        body { color:#eceaf3; background:#1b1a22 }
+        .card,input,select,textarea { background:#25242e;color:#eceaf3;border-color:#3a3946 }
+        button:not(.primary) { background:#2e2d3a;color:#eceaf3;border-color:#464457 }
+        .sub,.meta { color:#a9a6b8 }
+        li { border-color:#3a3946 }
+        .bar { background:#353442 }
+        a { color:#8ab4ff }
+      }
       h1 { font-size:21px;margin:0 0 4px }
       .sub { color:#666;margin:0 0 16px;font-size:13px }
       .card { background:#fff;border:1px solid #e3e1ea;border-radius:10px;padding:14px;margin-bottom:14px }
@@ -33,7 +41,7 @@
   </head>
   <body>
     <h1>Motrix 下载管理器</h1>
-    <p class="sub">原项目 <a href="https://github.com/agalwood/Motrix" target="_blank">agalwood/Motrix</a>，后端使用随包 aria2 1.37.0，全部任务数据保存在应用数据目录。</p>
+    <p class="sub">原项目 <a href="https://github.com/agalwood/Motrix" target="_blank" rel="noopener noreferrer">agalwood/Motrix</a>，后端使用随包 aria2 1.37.0，未完成任务与设置保存在应用数据目录。</p>
 
     <section class="card" aria-labelledby="add-heading">
       <h2 id="add-heading" style="font-size:15px;margin:0 0 8px">新建下载</h2>

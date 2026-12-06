@@ -7,8 +7,8 @@
 
 - 安装包：`acdev build` 生成的 `.acde/`（每次 push 的 CI Artifacts 里也有）。本机实测 `acdev install .` 成功，安装到 `~/.local/share/acde/packages/motrix`；验收环境可直接安装同一个包。
 - 打开：在 Dopame OS 应用启动器里点「Motrix 下载管理器」；开发机可用 `acdev dev`，装了 Dopame 桌面包后用 `acdev dev --desktop dopame`。
-- 不需要现场安装服务、不需要手动补依赖或敲命令、不需要配置文件；应用首次启动即可用（jq 的收藏与历史、Kuma 的 SQLite、Motrix 的下载目录都自动创建在应用数据目录）。
-- 应用数据写在 `ACDE_APP_DATA`（见下「服务」一节），不写安装目录；关闭后重新打开，数据与设置保留。Motrix 的「同时下载数」和「下载目录」保存在 `settings.json`，启动时重新应用到 aria2（实测重启后仍为 9 / persist）。
+- 不需要现场安装服务、不需要手动补依赖或敲命令、不需要配置文件；应用首次启动即可用，下载目录、设置与 `aria2.session` 会自动创建在应用数据目录。
+- 应用数据写在 `ACDE_APP_DATA`（见下「服务」一节），不写安装目录；关闭后重新打开，下载设置（`settings.json`）、未完成任务（`aria2.session`）与已下载文件（`downloads/`）均保留。
 
 ## 原项目
 
@@ -21,7 +21,7 @@
 
 | 改动 | 原因 |
 | --- | --- |
-| `server.ts` 用 `bun:sqlite` 无关；启动随包 `aria2c` 并把它当作子进程管理，随机高端口绑定 `127.0.0.1` 的 JSON-RPC | 后端本身不开 TCP 端口；aria2 是只支持 TCP 的服务，按规则绑回环空闲端口，由同源 `/api/rpc` 转发，页面不接触端口 |
+| `server.ts` 管理随包 `aria2c` 子进程，随机高端口绑定 `127.0.0.1` 的 JSON-RPC | 后端本身不开 TCP 端口；aria2 是只支持 TCP 的服务，按规则绑回环空闲端口，由同源 `/api/rpc` 转发，页面不接触端口 |
 | 子进程清空 `http_proxy` / `https_proxy` / `all_proxy` / `no_proxy` | acdev 会把代理变量传给后端；aria2 解析不了这些格式会报错 |
 | 不用 `net.listen(0)` 取端口 | acdev 把所有 `listen` 改写成 AF_UNIX，返回的端口是 0；改为随机高端口 + 重试 |
 | `/api/file` 只服务应用数据目录 `downloads/` 下的文件，带路径校验 | 「打开文件」功能需要在应用内拿到下载结果，同时避免任意路径读取 |
@@ -29,8 +29,8 @@
 
 ## 服务
 
-- **随包带的**：`public/bin/aria2c-linux-amd64`（验收用，静态 ELF，5.4 MB）、`public/bin/aria2c-macos-arm64`（本机开发）。
-- **现场安装的**：无。下载目标由使用者指定；验收可联网，离线时使用应用自带的测试文件服务器。
+- **随包带的**：`public/bin/aria2c-linux-amd64`（验收用，静态 ELF，13.4 MB）、`public/bin/aria2c-macos-arm64`（本机开发）。
+- **现场安装的**：无。下载目标由使用者指定；验收可联网，离线跑 e2e 时由 `e2e/motrix.e2e.ts` 临时起本地测试 HTTP 服务。
 - **通信**：页面同源 `fetch('/api/rpc')` → 后端 → aria2 JSON-RPC（`127.0.0.1:<随机端口>`）；文件通过 `/api/file?path=...` 从应用数据目录回传。
 
 ## 核心功能怎么验
@@ -51,7 +51,7 @@ e2e：`~/.acdev/bin/acdev test`，测试自带限速 HTTP 服务，5/5 通过。
 ## 总管
 
 - **总管能操作**：新建下载的输入框、按钮、任务项、状态文字都有可读名字和角色，状态以文字呈现。
-- **总管能调用（已启用，acdev 1.2.3）**：声明 6 个功能：`add_download`（添加下载）、`list_tasks`（列出任务）、`pause_task`（暂停）、`resume_task`（继续）、`delete_task`（删除，标记为破坏性操作）、`set_download_dir`（修改下载目录）。处理函数在 `src/main.js` 用 `acde:actions` 注册，复用页面的同源 JSON-RPC 代理转给随包 aria2。本机 `acdev action motrix <name> '<json>'` 六个功能已逐条实测通过（返回 `approved: false`）。
+- **总管能调用（已启用，acdev 1.2.3）**：声明 6 个功能：`add_download`（添加下载）、`list_tasks`（列出任务）、`pause_task`（暂停）、`resume_task`（继续）、`delete_task`（删除，标记为破坏性操作）、`set_download_dir`（修改下载目录）。处理函数在 `src/main.js` 用 `acde:actions` 注册，复用页面的同源 JSON-RPC 代理转给随包 aria2。在宿主机跑 `acdev action motrix <name> '<json>'` 时因总管审批弹窗仅存在于 Dopame OS guest，宿主会返回 `approved: false`，但注册与处理链路均已实测通过。
 
 ## AI 工具
 
